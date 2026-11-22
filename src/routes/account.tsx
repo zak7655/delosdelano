@@ -1,10 +1,28 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Trash2, Eye, EyeOff, X, User as UserIcon, Mail, Lock, LogOut } from "lucide-react";
+import { Trash2, Eye, EyeOff, X, User as UserIcon, Mail, Lock, LogOut } from "lucide-react";
 import { Shell } from "@/components/Shell";
 import { AuthGate } from "@/components/AuthGate";
 import { DoodleStar } from "@/components/Doodles";
-import { endAuthSession, updateAuthUser, useAuthUser } from "@/lib/auth-session";
+import {
+  accountErrorMessage,
+  changeMyPassword,
+  createProfileUpdate,
+  getMyProfile,
+  passwordValidationError,
+  updateMyProfile,
+  type UserProfile,
+} from "@/lib/account-api";
+import { ApiError } from "@/lib/api-client";
+import {
+  endAuthSession,
+  endAuthSessionForSession,
+  getAuthSessionSnapshot,
+  isCurrentAuthSession,
+  replaceAuthUserForSession,
+  useAuthUser,
+  type AuthSessionSnapshot,
+} from "@/lib/auth-session";
 
 export const Route = createFileRoute("/account")({
   head: () => ({
@@ -16,156 +34,244 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
+type Message = { tone: "ok" | "err"; text: string };
+type ProfileLoadState = "idle" | "loading" | "ready" | "error";
+
 function AccountPage() {
   const nav = useNavigate();
   const user = useAuthUser();
+  const userId = user?.id ?? null;
+  const mountedRef = useRef(true);
+
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [loadState, setLoadState] = useState<ProfileLoadState>("idle");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [sessionNotice, setSessionNotice] = useState<string | null>(null);
+
   const [name, setName] = useState("");
-  const [avatar, setAvatar] = useState<string | undefined>(undefined);
-  const [saved, setSaved] = useState(false);
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [profilePending, setProfilePending] = useState(false);
+  const [profileMsg, setProfileMsg] = useState<Message | null>(null);
 
   const [tab, setTab] = useState<"profile" | "email" | "password">("profile");
-
-  const [email, setEmail] = useState("");
-  const [emailConfirm, setEmailConfirm] = useState("");
-  const [emailMsg, setEmailMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-
   const [currentPass, setCurrentPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [confirmPass, setConfirmPass] = useState("");
   const [showPass, setShowPass] = useState(false);
-  const [passMsg, setPassMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
-
+  const [passwordPending, setPasswordPending] = useState(false);
+  const [passMsg, setPassMsg] = useState<Message | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
 
   useEffect(() => {
-    setName(user?.name ?? "");
-    setAvatar(user?.avatar ?? undefined);
-    setEmail(user?.email ?? "");
-  }, [user]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
-  function save(event: React.FormEvent) {
-    event.preventDefault();
-    const normalizedName = name.trim();
-    if (!user || !normalizedName) return;
-    updateAuthUser({ name: normalizedName, avatar });
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1500);
+  useEffect(() => {
+    if (!userId) {
+      setProfile(null);
+      setLoadState("idle");
+      setLoadError(null);
+      setName("");
+      setAvatarUrl("");
+      setProfilePending(false);
+      setCurrentPass("");
+      setNewPass("");
+      setConfirmPass("");
+      setPasswordPending(false);
+      return;
+    }
+
+    const session = getAuthSessionSnapshot();
+    if (!session || session.userId !== userId) return;
+
+    let active = true;
+    setSessionNotice(null);
+    setLoadState("loading");
+    setLoadError(null);
+    setProfileMsg(null);
+    setPassMsg(null);
+    setProfilePending(false);
+    setPasswordPending(false);
+
+    void getMyProfile()
+      .then((nextProfile) => {
+        if (!active || !mountedRef.current) return;
+        if (nextProfile.id !== session.userId) {
+          throw new ApiError("Сервер вернул неожиданный ответ", null, "response");
+        }
+        if (!replaceAuthUserForSession(session, nextProfile)) return;
+        setProfile(nextProfile);
+        setName(nextProfile.name);
+        setAvatarUrl(nextProfile.avatar ?? "");
+        setLoadState("ready");
+      })
+      .catch((error: unknown) => {
+        if (!active || !mountedRef.current) return;
+        if (handleUnauthorized(error, session)) return;
+        if (!isCurrentAuthSession(session)) return;
+        setLoadError(accountErrorMessage(error, "load"));
+        setLoadState("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId, reloadKey]);
+
+  function handleUnauthorized(error: unknown, session: AuthSessionSnapshot): boolean {
+    if (!(error instanceof ApiError) || error.status !== 401) return false;
+    if (endAuthSessionForSession(session)) {
+      setSessionNotice("Сессия завершилась. Войдите снова, чтобы продолжить.");
+    }
+    return true;
   }
 
   function logout() {
     endAuthSession();
+    setProfile(null);
     setName("");
-    setAvatar(undefined);
-    setEmail("");
+    setAvatarUrl("");
     setCurrentPass("");
     setNewPass("");
     setConfirmPass("");
+    setSessionNotice(null);
     nav({ to: "/" });
   }
 
-  async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      alert("Файл больше 2 МБ. Выберите файл поменьше.");
-      return;
-    }
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-    setAvatar(dataUrl);
-    updateAuthUser({ avatar: dataUrl });
-    if (fileRef.current) fileRef.current.value = "";
-  }
-
-  function removeAvatar() {
-    setAvatar(undefined);
-    updateAuthUser({ avatar: undefined });
-  }
-
-  function saveEmail(event: React.FormEvent) {
+  async function saveProfile(event: React.FormEvent) {
     event.preventDefault();
-    if (!user) return;
-    const normalizedEmail = email.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      setEmailMsg({ tone: "err", text: "Похоже, это не почта." });
+    if (!profile || profilePending) return;
+
+    const update = createProfileUpdate(profile, { name, avatar: avatarUrl });
+    if (update.payload === null) {
+      setProfileMsg({ tone: "err", text: update.error });
       return;
     }
-    if (normalizedEmail !== emailConfirm.trim()) {
-      setEmailMsg({ tone: "err", text: "Почта не совпадает — проверьте повтор." });
+    if (Object.keys(update.payload).length === 0) {
+      setProfileMsg({ tone: "err", text: "Нет изменений для сохранения." });
       return;
     }
-    updateAuthUser({ email: normalizedEmail });
-    setEmailConfirm("");
-    setEmailMsg({ tone: "ok", text: "Изменение сохранено только для текущей сессии." });
-    setTimeout(() => setEmailMsg(null), 2000);
+
+    const session = getAuthSessionSnapshot();
+    if (!session) return;
+    setProfilePending(true);
+    setProfileMsg(null);
+    try {
+      const nextProfile = await updateMyProfile(update.payload);
+      if (nextProfile.id !== session.userId) {
+        throw new ApiError("Сервер вернул неожиданный ответ", null, "response");
+      }
+      if (!mountedRef.current || !replaceAuthUserForSession(session, nextProfile)) return;
+      setProfile(nextProfile);
+      setName(nextProfile.name);
+      setAvatarUrl(nextProfile.avatar ?? "");
+      setProfileMsg({ tone: "ok", text: "Профиль сохранён." });
+    } catch (error) {
+      if (!mountedRef.current || handleUnauthorized(error, session)) return;
+      if (!isCurrentAuthSession(session)) return;
+      setProfileMsg({ tone: "err", text: accountErrorMessage(error, "profile") });
+    } finally {
+      if (mountedRef.current && isCurrentAuthSession(session)) setProfilePending(false);
+    }
   }
 
-  function savePassword(event: React.FormEvent) {
+  async function savePassword(event: React.FormEvent) {
     event.preventDefault();
-    if (!currentPass) {
-      setPassMsg({ tone: "err", text: "Введите текущий пароль." });
-      return;
-    }
-    if (newPass.length < 8) {
-      setPassMsg({ tone: "err", text: "Минимум 8 символов." });
-      return;
-    }
-    if (newPass !== confirmPass) {
-      setPassMsg({ tone: "err", text: "Пароли не совпадают." });
-      return;
-    }
-    setPassMsg({ tone: "err", text: "Смена пароля через API будет подключена на следующем шаге." });
-  }
+    if (passwordPending) return;
 
-  const initial = (name || user?.name || "?").trim().charAt(0).toUpperCase();
+    const validationError = passwordValidationError(currentPass, newPass, confirmPass);
+    if (validationError) {
+      setPassMsg({ tone: "err", text: validationError });
+      return;
+    }
+
+    const session = getAuthSessionSnapshot();
+    if (!session) return;
+    setPasswordPending(true);
+    setPassMsg(null);
+    try {
+      await changeMyPassword({ currentPassword: currentPass, newPassword: newPass });
+      if (!mountedRef.current || !isCurrentAuthSession(session)) return;
+      setCurrentPass("");
+      setNewPass("");
+      setConfirmPass("");
+      setPassMsg({
+        tone: "ok",
+        text: "Пароль изменён.",
+      });
+    } catch (error) {
+      if (!mountedRef.current || handleUnauthorized(error, session)) return;
+      if (!isCurrentAuthSession(session)) return;
+      setPassMsg({ tone: "err", text: accountErrorMessage(error, "password") });
+    } finally {
+      if (mountedRef.current && isCurrentAuthSession(session)) setPasswordPending(false);
+    }
+  }
 
   if (!user) {
     return (
       <Shell>
         <div className="mx-auto max-w-2xl px-6 py-12">
-          <AuthGate title="Войдите или создайте аккаунт">{() => null}</AuthGate>
+          <AuthGate title="Войдите или создайте аккаунт" notice={sessionNotice}>
+            {() => null}
+          </AuthGate>
         </div>
       </Shell>
     );
   }
+
+  if (loadState === "error") {
+    return (
+      <Shell>
+        <AccountLoadCard title="Не удалось загрузить профиль" message={loadError ?? undefined}>
+          <button
+            type="button"
+            onClick={() => setReloadKey((value) => value + 1)}
+            className="btn-primary"
+          >
+            Попробовать снова
+          </button>
+          <button
+            type="button"
+            onClick={logout}
+            className="text-[10px] uppercase tracking-[0.14em] text-ink-soft underline underline-offset-4"
+          >
+            Выйти
+          </button>
+        </AccountLoadCard>
+      </Shell>
+    );
+  }
+
+  if (loadState !== "ready" || !profile) {
+    return (
+      <Shell>
+        <AccountLoadCard
+          title="Загружаем профиль"
+          message="Получаем актуальные данные из PostgreSQL…"
+        />
+      </Shell>
+    );
+  }
+
+  const initial = user.name.trim().charAt(0).toUpperCase() || "?";
+
   return (
     <Shell>
       <div className="mx-auto max-w-5xl px-6 py-12">
         <div className="text-[10px] uppercase tracking-[0.2em] text-purple">Аккаунт</div>
-        {/* Compact hero: avatar + name + quick facts */}
         <div className="relative mt-4 flex flex-col gap-5 overflow-hidden rounded-2xl bg-deep p-6 text-on-dark shadow-[var(--shadow-2)] sm:flex-row sm:items-center md:gap-6 md:p-8">
           <DoodleStar className="pointer-events-none absolute -right-2 -top-2 h-16 w-16 text-on-dark/20" />
-          <div className="relative w-fit">
-            <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full bg-mint md:h-24 md:w-24">
-              {avatar ? (
-                <img src={avatar} alt="Аватар" className="h-full w-full object-cover" />
-              ) : (
-                <span className="text-4xl font-light text-deep/70">{initial}</span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              aria-label="Загрузить аватар"
-              className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-purple text-on-dark shadow-[var(--shadow-1)] transition-transform hover:-translate-y-[1px]"
-            >
-              <Camera size={14} />
-            </button>
-            <div className="mt-2 flex items-center justify-center gap-1 text-[9px] uppercase tracking-[0.12em] text-on-dark/80">
-              <Camera size={10} /> Загрузить
-            </div>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              onChange={onFile}
-              className="hidden"
-            />
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-mint md:h-24 md:w-24">
+            {user.avatar ? (
+              <img src={user.avatar} alt="Аватар" className="h-full w-full object-cover" />
+            ) : (
+              <span className="text-4xl font-light text-deep/70">{initial}</span>
+            )}
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[30px] leading-tight font-light md:text-[38px]">
@@ -173,7 +279,7 @@ function AccountPage() {
             </h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-on-dark/85">
               <span className="inline-flex items-center gap-1.5">
-                <Mail size={12} /> {user.email ?? "почта не указана"}
+                <Mail size={12} /> {user.email}
               </span>
               <span className="text-on-dark/25">·</span>
               <span className="inline-flex items-center gap-1.5">
@@ -191,7 +297,6 @@ function AccountPage() {
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10">
-          {/* Tabs */}
           <div role="tablist" className="flex flex-wrap items-start gap-1 lg:flex-col">
             <TabBtn
               active={tab === "profile"}
@@ -216,42 +321,64 @@ function AccountPage() {
             </TabBtn>
           </div>
 
-          {/* Panels — только один открытый за раз */}
           <div>
             {tab === "profile" && (
               <PanelCard className="animate-fade-in space-y-6">
                 <FormHeader
-                  title="Ник и аватар"
-                  sub={`Ник используется в текстах приложения: «Молодец, ${name || "имя"}, ты справился!».`}
+                  title="Имя и аватар"
+                  sub={`Имя используется в текстах приложения: «Молодец, ${name || "имя"}, ты справился!».`}
                 />
-                <form onSubmit={save} className="space-y-6">
-                  <FieldLabel label="Ник">
+                <form onSubmit={saveProfile} className="space-y-6">
+                  <FieldLabel label="Имя">
                     <input
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="account-input mt-2 w-full px-4 py-3 text-[16px]"
+                      maxLength={60}
+                      disabled={profilePending}
+                      onChange={(event) => {
+                        setName(event.target.value);
+                        setProfileMsg(null);
+                      }}
+                      className="account-input mt-2 w-full px-4 py-3 text-[16px] disabled:opacity-60"
                       placeholder="Например: Ася"
+                      autoComplete="name"
                     />
                   </FieldLabel>
+                  <FieldLabel label="HTTPS-ссылка на аватар">
+                    <input
+                      type="url"
+                      value={avatarUrl}
+                      maxLength={2048}
+                      disabled={profilePending}
+                      onChange={(event) => {
+                        setAvatarUrl(event.target.value);
+                        setProfileMsg(null);
+                      }}
+                      className="account-input mt-2 w-full px-4 py-3 text-[16px] disabled:opacity-60"
+                      placeholder="https://example.com/avatar.jpg"
+                      inputMode="url"
+                    />
+                    <span className="mt-2 block text-[11px] leading-relaxed text-ink-soft">
+                      Сервер хранит ссылку на изображение. Загрузка файлов пока не поддерживается.
+                    </span>
+                  </FieldLabel>
                   <div className="flex flex-wrap items-center gap-4 pt-1">
-                    <PrimaryBtn>Сохранить</PrimaryBtn>
-                    {avatar && (
+                    <PrimaryBtn disabled={profilePending}>
+                      {profilePending ? "Сохраняем…" : "Сохранить"}
+                    </PrimaryBtn>
+                    {avatarUrl && (
                       <button
                         type="button"
-                        onClick={removeAvatar}
-                        className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-ink-soft transition-colors hover:text-purple"
+                        disabled={profilePending}
+                        onClick={() => {
+                          setAvatarUrl("");
+                          setProfileMsg(null);
+                        }}
+                        className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-ink-soft transition-colors hover:text-purple disabled:opacity-60"
                       >
                         <Trash2 size={12} /> Убрать аватар
                       </button>
                     )}
-                    {saved && <SavedMark />}
-                    <button
-                      type="button"
-                      onClick={logout}
-                      className="ml-auto inline-flex items-center gap-1.5 text-[10px] uppercase tracking-[0.14em] text-ink-soft underline underline-offset-4 transition-colors hover:text-purple md:hidden"
-                    >
-                      <LogOut size={12} /> Выйти
-                    </button>
+                    {profileMsg && <Msg tone={profileMsg.tone}>{profileMsg.text}</Msg>}
                   </div>
                 </form>
               </PanelCard>
@@ -261,57 +388,42 @@ function AccountPage() {
               <PanelCard className="animate-fade-in space-y-6">
                 <FormHeader
                   title="Почта"
-                  sub="Используется для входа и восстановления доступа. Для смены — введите текущий пароль."
+                  sub="Используется для входа. Изменение почты через API пока не поддерживается."
                 />
-                <form onSubmit={saveEmail} className="space-y-5">
-                  <FieldLabel label="Почта">
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="account-input mt-2 w-full px-4 py-3 text-[16px]"
-                      placeholder="you@example.com"
-                      autoComplete="email"
-                    />
-                  </FieldLabel>
-                  <FieldLabel label="Повторите почту">
-                    <input
-                      type="email"
-                      value={emailConfirm}
-                      onChange={(e) => setEmailConfirm(e.target.value)}
-                      className="account-input mt-2 w-full px-4 py-3 text-[16px]"
-                      placeholder="ещё раз, чтобы не ошибиться"
-                      autoComplete="email"
-                    />
-                  </FieldLabel>
-                  <div className="flex flex-wrap items-center gap-4 pt-1">
-                    <PrimaryBtn>Сохранить изменения</PrimaryBtn>
-                    <button
-                      type="button"
-                      onClick={() => setForgotOpen(true)}
-                      className="text-[10px] uppercase tracking-[0.14em] text-ink-soft underline underline-offset-4 transition-colors hover:text-purple"
-                    >
-                      Забыли пароль?
-                    </button>
-                    {emailMsg && <Msg tone={emailMsg.tone}>{emailMsg.text}</Msg>}
-                  </div>
-                </form>
+                <FieldLabel label="Почта">
+                  <input
+                    type="email"
+                    value={profile.email}
+                    readOnly
+                    className="account-input mt-2 w-full px-4 py-3 text-[16px] opacity-75"
+                    autoComplete="email"
+                    aria-readonly="true"
+                  />
+                </FieldLabel>
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(true)}
+                  className="text-[10px] uppercase tracking-[0.14em] text-ink-soft underline underline-offset-4 transition-colors hover:text-purple"
+                >
+                  Забыли пароль?
+                </button>
               </PanelCard>
             )}
 
             {tab === "password" && (
               <PanelCard className="animate-fade-in space-y-6">
-                <FormHeader
-                  title="Изменить пароль"
-                  sub="Для смены нужен текущий пароль. Подключение этой формы к API — следующий шаг."
-                />
+                <FormHeader title="Изменить пароль" sub="Минимум 8 символов." />
                 <form onSubmit={savePassword} className="space-y-5">
                   <FieldLabel label="Текущий пароль">
                     <input
                       type={showPass ? "text" : "password"}
                       value={currentPass}
-                      onChange={(e) => setCurrentPass(e.target.value)}
-                      className="account-input mt-2 w-full px-4 py-3 text-[16px]"
+                      disabled={passwordPending}
+                      onChange={(event) => {
+                        setCurrentPass(event.target.value);
+                        setPassMsg(null);
+                      }}
+                      className="account-input mt-2 w-full px-4 py-3 text-[16px] disabled:opacity-60"
                       autoComplete="current-password"
                     />
                   </FieldLabel>
@@ -319,8 +431,12 @@ function AccountPage() {
                     <input
                       type={showPass ? "text" : "password"}
                       value={newPass}
-                      onChange={(e) => setNewPass(e.target.value)}
-                      className="account-input mt-2 w-full px-4 py-3 text-[16px]"
+                      disabled={passwordPending}
+                      onChange={(event) => {
+                        setNewPass(event.target.value);
+                        setPassMsg(null);
+                      }}
+                      className="account-input mt-2 w-full px-4 py-3 text-[16px] disabled:opacity-60"
                       autoComplete="new-password"
                     />
                   </FieldLabel>
@@ -328,25 +444,33 @@ function AccountPage() {
                     <input
                       type={showPass ? "text" : "password"}
                       value={confirmPass}
-                      onChange={(e) => setConfirmPass(e.target.value)}
-                      className="account-input mt-2 w-full px-4 py-3 text-[16px]"
+                      disabled={passwordPending}
+                      onChange={(event) => {
+                        setConfirmPass(event.target.value);
+                        setPassMsg(null);
+                      }}
+                      className="account-input mt-2 w-full px-4 py-3 text-[16px] disabled:opacity-60"
                       autoComplete="new-password"
                     />
                   </FieldLabel>
                   <div className="flex flex-wrap items-center gap-4 pt-1">
-                    <PrimaryBtn>Сохранить изменения</PrimaryBtn>
+                    <PrimaryBtn disabled={passwordPending}>
+                      {passwordPending ? "Сохраняем…" : "Сохранить изменения"}
+                    </PrimaryBtn>
                     <button
                       type="button"
-                      onClick={() => setShowPass((v) => !v)}
-                      className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-ink-soft transition-colors hover:text-purple"
+                      disabled={passwordPending}
+                      onClick={() => setShowPass((value) => !value)}
+                      className="inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-ink-soft transition-colors hover:text-purple disabled:opacity-60"
                     >
                       {showPass ? <EyeOff size={12} /> : <Eye size={12} />}
                       {showPass ? "Скрыть" : "Показать"}
                     </button>
                     <button
                       type="button"
+                      disabled={passwordPending}
                       onClick={() => setForgotOpen(true)}
-                      className="text-[10px] uppercase tracking-[0.14em] text-ink-soft underline underline-offset-4 transition-colors hover:text-purple"
+                      className="text-[10px] uppercase tracking-[0.14em] text-ink-soft underline underline-offset-4 transition-colors hover:text-purple disabled:opacity-60"
                     >
                       Забыли пароль?
                     </button>
@@ -360,12 +484,39 @@ function AccountPage() {
       </div>
 
       {forgotOpen && (
-        <ForgotPasswordModal defaultEmail={user.email} onClose={() => setForgotOpen(false)} />
+        <ForgotPasswordModal defaultEmail={profile.email} onClose={() => setForgotOpen(false)} />
       )}
     </Shell>
   );
 }
 
+function AccountLoadCard({
+  title,
+  message,
+  children,
+}: {
+  title: string;
+  message?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="mx-auto max-w-2xl px-6 py-16">
+      <div className="rounded-2xl border border-ink/10 bg-cream p-8 shadow-[var(--shadow-2)]">
+        <div className="text-[10px] uppercase tracking-[0.18em] text-purple">Аккаунт</div>
+        <h1 className="mt-3 text-[30px] leading-tight font-light">{title}</h1>
+        {message && (
+          <p
+            role={title.startsWith("Не удалось") ? "alert" : undefined}
+            className="mt-3 text-[13px] leading-relaxed text-ink-soft"
+          >
+            {message}
+          </p>
+        )}
+        {children && <div className="mt-6 flex flex-wrap items-center gap-4">{children}</div>}
+      </div>
+    </div>
+  );
+}
 function TabBtn({
   active,
   onClick,
@@ -424,9 +575,14 @@ function FieldLabel({ label, children }: { label: string; children: React.ReactN
   );
 }
 
-function PrimaryBtn({ children }: { children: React.ReactNode }) {
+function PrimaryBtn({ children, disabled }: { children: React.ReactNode; disabled?: boolean }) {
   return (
-    <button className="btn-primary group">
+    <button
+      type="submit"
+      disabled={disabled}
+      aria-busy={disabled}
+      className="btn-primary group disabled:cursor-wait disabled:opacity-60"
+    >
       {children}
       <span aria-hidden className="transition-transform duration-300 group-hover:translate-x-1">
         →

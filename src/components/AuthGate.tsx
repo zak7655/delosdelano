@@ -6,9 +6,11 @@ import { endAuthSession, startAuthSession, useAuthUser } from "@/lib/auth-sessio
 export function AuthGate({
   children,
   title,
+  notice,
 }: {
   children: (name: string) => ReactNode;
   title: string;
+  notice?: string | null;
 }) {
   const user = useAuthUser();
   const [name, setName] = useState("");
@@ -120,6 +122,11 @@ export function AuthGate({
             : "Войдите по почте и паролю."}
         </p>
 
+        {notice && (
+          <div role="alert" aria-live="polite" className="mt-4 text-xs text-[#a15c6a]">
+            {notice}
+          </div>
+        )}
         <form onSubmit={submit} className="mt-6 space-y-5">
           {isSignup && (
             <label className="block">
