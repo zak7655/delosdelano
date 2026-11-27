@@ -13,6 +13,7 @@ import {
 import { useRevealOnScroll } from "@/hooks/use-reveal-on-scroll";
 import { specialists } from "@/lib/plan-data";
 import { store, type ProcType } from "@/lib/storage";
+import { useAuthSessionGeneration } from "@/lib/auth-session";
 import { typeInfo } from "@/lib/quiz-data";
 import heroine from "@/assets/heroine.png";
 import slide2 from "@/assets/slide-2.jpg";
@@ -74,10 +75,11 @@ const QUIZ_ORDER: ProcType[] = ["perfectionist", "avoider", "rebel", "anxious"];
 function Index() {
   const [slide, setSlide] = useState(0);
   const [quizType, setQuizType] = useState<ProcType | null>(null);
+  const sessionGeneration = useAuthSessionGeneration();
 
   useEffect(() => {
     setQuizType(store.getQuiz()?.type ?? null);
-  }, []);
+  }, [sessionGeneration]);
 
   useEffect(() => {
     const id = setInterval(() => setSlide((s) => (s + 1) % slides.length), 6000);

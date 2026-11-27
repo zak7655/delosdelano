@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 
-import { getAccessToken } from "./api-client.ts";
+import { ApiError, createApiClient, getAccessToken } from "./api-client.ts";
 import {
   endAuthSession,
   endAuthSessionForSession,
@@ -11,6 +11,7 @@ import {
   replaceAuthUserForSession,
   startAuthSession,
 } from "./auth-session.ts";
+import { getPrivateDataScope, store } from "./storage.ts";
 
 function installBrowserWindow() {
   const removedKeys: string[] = [];
@@ -125,4 +126,60 @@ test("the current session accepts a database profile response", () => {
     true,
   );
   assert.equal(getAuthUser()?.name, "Из PostgreSQL");
+});
+test("logout clears private session data and protected requests cannot reuse the token", async () => {
+  installBrowserWindow();
+  startAuthSession({
+    token: "private-token",
+    user: { id: "user-a", email: "a@example.test", name: "А" },
+  });
+  const scope = getPrivateDataScope();
+  store.addNotification("Private A", scope);
+  let fetchCalls = 0;
+  const client = createApiClient({
+    baseUrl: "http://localhost:8081",
+    fetch: async () => {
+      fetchCalls += 1;
+      return new Response(null, { status: 204 });
+    },
+  });
+
+  endAuthSession();
+
+  assert.equal(getAccessToken(), null);
+  assert.equal(getAuthUser(), null);
+  assert.deepEqual(store.getNotifications(), []);
+  await assert.rejects(
+    client.get("/me", { auth: "required" }),
+    (error: unknown) => error instanceof ApiError && error.status === 401,
+  );
+  assert.equal(fetchCalls, 0);
+});
+
+test("session expiry uses the same private cleanup and cannot clear a newer account", () => {
+  installBrowserWindow();
+  startAuthSession({
+    token: "first-token",
+    user: { id: "user-a", email: "a@example.test", name: "А" },
+  });
+  const oldSession = getAuthSessionSnapshot();
+  assert.ok(oldSession);
+  const oldPrivateScope = getPrivateDataScope();
+  store.addNotification("Private A", oldPrivateScope);
+
+  startAuthSession({
+    token: "second-token",
+    user: { id: "user-b", email: "b@example.test", name: "Б" },
+  });
+  const newPrivateScope = getPrivateDataScope();
+  store.addNotification("Private B", newPrivateScope);
+
+  assert.equal(endAuthSessionForSession(oldSession), false);
+  assert.equal(getAccessToken(), "second-token");
+  assert.equal(getAuthUser()?.id, "user-b");
+  assert.deepEqual(
+    store.getNotifications(newPrivateScope).map((item) => item.text),
+    ["Private B"],
+  );
+  assert.equal(store.addNotification("Late A", oldPrivateScope), false);
 });

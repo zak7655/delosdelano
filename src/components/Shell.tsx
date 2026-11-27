@@ -1,9 +1,9 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { Bell, Menu, X } from "lucide-react";
-import { store } from "@/lib/storage";
+import { getPrivateDataScope, store } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-api";
-import { endAuthSession, useAuthUser } from "@/lib/auth-session";
+import { endAuthSession, useAuthSessionGeneration, useAuthUser } from "@/lib/auth-session";
 import { SoundToggle } from "@/components/SoundToggle";
 
 const NAV_ITEMS = [
@@ -25,6 +25,7 @@ export function Shell({
   const [menuOpen, setMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const user = useAuthUser();
+  const sessionGeneration = useAuthSessionGeneration();
   const [quizType, setQuizType] = useState<string | null>(null);
   const [notifs, setNotifs] = useState<{ id: string; text: string; at: number; read: boolean }[]>(
     [],
@@ -35,7 +36,12 @@ export function Shell({
   useEffect(() => {
     setQuizType(store.getQuiz()?.type ?? null);
     setNotifs(store.getNotifications());
-  }, [menuOpen, notifOpen]);
+  }, [menuOpen, notifOpen, sessionGeneration]);
+
+  useEffect(() => {
+    setMenuOpen(false);
+    setNotifOpen(false);
+  }, [sessionGeneration]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -116,7 +122,7 @@ export function Shell({
               aria-label="Уведомления"
               onClick={() => {
                 setNotifOpen((v) => !v);
-                if (!notifOpen) store.markNotificationsRead();
+                if (!notifOpen) store.markNotificationsRead(getPrivateDataScope());
               }}
               className="flex items-center gap-2.5 transition-opacity hover:opacity-75"
             >

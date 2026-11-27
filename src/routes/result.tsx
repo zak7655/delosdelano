@@ -4,7 +4,7 @@ import { Shell } from "@/components/Shell";
 import { DoodleSquiggle, DoodleStar } from "@/components/Doodles";
 import { Button } from "@/components/ui/button";
 import { typeInfo } from "@/lib/quiz-data";
-import { useAuthUser } from "@/lib/auth-session";
+import { useAuthSessionGeneration, useAuthUser } from "@/lib/auth-session";
 import { store, type QuizResult } from "@/lib/storage";
 
 export const Route = createFileRoute("/result")({
@@ -20,10 +20,11 @@ export const Route = createFileRoute("/result")({
 function ResultPage() {
   const [q, setQ] = useState<QuizResult | null>(null);
   const name = useAuthUser()?.name ?? null;
+  const sessionGeneration = useAuthSessionGeneration();
 
   useEffect(() => {
     setQ(store.getQuiz());
-  }, []);
+  }, [sessionGeneration]);
 
   if (!q) {
     return (

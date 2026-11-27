@@ -4,8 +4,8 @@ import { Shell } from "@/components/Shell";
 import { DoodleStar } from "@/components/Doodles";
 import { Button } from "@/components/ui/button";
 import { questions, typeInfo, type OptionKey } from "@/lib/quiz-data";
-import { getAuthUser } from "@/lib/auth-session";
-import { store, type ProcType } from "@/lib/storage";
+import { useAuthSessionGeneration, useAuthUser } from "@/lib/auth-session";
+import { getPrivateDataScope, store, type ProcType } from "@/lib/storage";
 
 export const Route = createFileRoute("/quiz")({
   head: () => ({
@@ -37,26 +37,16 @@ const HOTKEY_TO_KEY: Record<string, OptionKey> = {
 };
 
 function QuizPage() {
+  const sessionGeneration = useAuthSessionGeneration();
+  return <QuizWorkspace key={sessionGeneration} />;
+}
+
+function QuizWorkspace() {
   const nav = useNavigate();
   // answers[i] = выбранная буква (а/б/в/г) → добавляет 1 очко соответствующему типу
   const [answers, setAnswers] = useState<Record<number, OptionKey>>({});
   const [step, setStep] = useState(0);
-
-  useEffect(() => {
-    // Тизер с главной: подставляем выбранный тип в первый вопрос, где он есть.
-    const first = sessionStorage.getItem("ap.firstAnswer") as ProcType | null;
-    if (first) {
-      sessionStorage.removeItem("ap.firstAnswer");
-      const idx = questions.findIndex((q) => q.options.some((o) => o.type === first));
-      if (idx >= 0) {
-        const opt = questions[idx].options.find((o) => o.type === first);
-        if (opt) {
-          setAnswers({ [idx]: opt.key });
-          setStep(idx);
-        }
-      }
-    }
-  }, []);
+  const user = useAuthUser();
 
   const answered = Object.keys(answers).length;
   const total = questions.length;
@@ -114,14 +104,18 @@ function QuizPage() {
     const winner = (Object.keys(counts) as ProcType[]).reduce((a, b) =>
       counts[a] >= counts[b] ? a : b,
     );
-    store.setQuiz({
-      type: winner,
-      trigger: typeInfo[winner].trigger,
-      impact: 0, // определяется отдельно на шкале в главе III
-      answers: [],
-      takenAt: Date.now(),
-    });
-    if (getAuthUser()) store.addNotification(`Опрос пройден! Твой тип — ${typeInfo[winner].name}.`);
+    const scope = getPrivateDataScope();
+    store.setQuiz(
+      {
+        type: winner,
+        trigger: typeInfo[winner].trigger,
+        impact: 0, // определяется отдельно на шкале в главе III
+        answers: [],
+        takenAt: Date.now(),
+      },
+      scope,
+    );
+    if (user) store.addNotification(`Опрос пройден! Твой тип — ${typeInfo[winner].name}.`, scope);
     // Сразу открываем персональный план — без промежуточного экрана и без каталога.
     nav({ to: "/plans/$planId", params: { planId: TYPE_TO_PLAN[winner] } });
   }

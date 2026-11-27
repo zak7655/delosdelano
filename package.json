@@ -7,7 +7,7 @@
     "dev": "vite dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
-    "test": "node --test src/lib/api-client.test.ts src/lib/auth-api.test.ts src/lib/auth-session.test.ts src/lib/account-api.test.ts",
+    "test": "node --test src/lib/api-client.test.ts src/lib/auth-api.test.ts src/lib/auth-session.test.ts src/lib/account-api.test.ts src/lib/storage.test.ts",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write ."

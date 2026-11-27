@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 
 import { clearAccessToken, setAccessToken } from "./api-client.ts";
 import type { AuthResponse, AuthUser } from "./auth-api.ts";
+import { activatePrivateDataScope } from "./storage.ts";
 
 const LEGACY_AUTH_STORAGE_KEY = "ap.user";
 
@@ -36,6 +37,7 @@ export function startAuthSession(response: AuthResponse): void {
   setAccessToken(response.token);
   sessionGeneration += 1;
   authenticatedUser = { ...response.user };
+  activatePrivateDataScope({ generation: sessionGeneration, userId: authenticatedUser.id });
   removeLegacyAuthStorage();
   emitChange();
 }
@@ -71,8 +73,13 @@ export function endAuthSession(): void {
   clearAccessToken();
   sessionGeneration += 1;
   authenticatedUser = null;
+  activatePrivateDataScope({ generation: sessionGeneration, userId: null });
   removeLegacyAuthStorage();
   emitChange();
+}
+
+export function getAuthSessionGeneration(): number {
+  return sessionGeneration;
 }
 
 export function getAuthUser(): AuthUser | null {
@@ -86,6 +93,10 @@ export function subscribeToAuthSession(listener: () => void): () => void {
 
 export function useAuthUser(): AuthUser | null {
   return useSyncExternalStore(subscribeToAuthSession, getAuthUser, () => null);
+}
+
+export function useAuthSessionGeneration(): number {
+  return useSyncExternalStore(subscribeToAuthSession, getAuthSessionGeneration, () => 0);
 }
 
 removeLegacyAuthStorage();

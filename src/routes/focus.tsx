@@ -4,8 +4,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { Play, Pause, RotateCcw, Plus } from "lucide-react";
 import { Shell } from "@/components/Shell";
 import { DoodleStar } from "@/components/Doodles";
-import { useAuthUser } from "@/lib/auth-session";
-import { store } from "@/lib/storage";
+import { useAuthSessionGeneration, useAuthUser } from "@/lib/auth-session";
+import { getPrivateDataScope, store } from "@/lib/storage";
 import {
   decomposeTask,
   summarizeSession,
@@ -37,6 +37,11 @@ function fmt(secs: number) {
 }
 
 function FocusPage() {
+  const sessionGeneration = useAuthSessionGeneration();
+  return <FocusWorkspace key={sessionGeneration} />;
+}
+
+function FocusWorkspace() {
   const navigate = useNavigate();
   const [task, setTask] = useState("");
   const [why, setWhy] = useState("");
@@ -63,6 +68,7 @@ function FocusPage() {
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const name = useAuthUser()?.name ?? null;
+  const privateScope = useRef(getPrivateDataScope()).current;
   const startRef = useRef<number | null>(null);
   const chatScrollRef = useRef<HTMLDivElement>(null);
 
@@ -273,16 +279,20 @@ function FocusPage() {
   }
 
   function save() {
-    store.addSession({
-      id: crypto.randomUUID(),
-      task,
-      steps: steps.map((s) => s.text).filter(Boolean),
-      startedAt: startRef.current ?? Date.now(),
-      endedAt: Date.now(),
-      pauses,
-      completed: true,
-    });
-    if (name) store.addNotification(`Молодец, ${name}, ты справился!`);
+    const saved = store.addSession(
+      {
+        id: crypto.randomUUID(),
+        task,
+        steps: steps.map((s) => s.text).filter(Boolean),
+        startedAt: startRef.current ?? Date.now(),
+        endedAt: Date.now(),
+        pauses,
+        completed: true,
+      },
+      privateScope,
+    );
+    if (!saved) return;
+    if (name) store.addNotification(`Молодец, ${name}, ты справился!`, privateScope);
     navigate({ to: "/deals" });
   }
 
