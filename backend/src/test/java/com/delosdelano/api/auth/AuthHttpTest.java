@@ -118,6 +118,18 @@ class AuthHttpTest {
     }
 
     @Test
+    void healthEndpointIsPublicAndDoesNotExposeConfiguration() throws Exception {
+        HttpResponse<String> response = send("GET", "/api/health", null, null);
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.headers().firstValue("Content-Type").orElse(""))
+                .startsWith("application/json");
+        JsonNode body = json.readTree(response.body());
+        assertThat(body.properties()).extracting(Map.Entry::getKey).containsExactly("status");
+        assertThat(body.path("status").asText()).isEqualTo("UP");
+    }
+
+    @Test
     void allowedPatchPreflightSucceedsWithoutJwt() throws Exception {
         var response = send("OPTIONS", "/api/me", null, null, Map.of(
                 "Origin", ALLOWED_ORIGIN,
