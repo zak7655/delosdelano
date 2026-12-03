@@ -1,6 +1,8 @@
 package com.delosdelano.api.auth;
 
 import com.delosdelano.api.common.ErrorResponse;
+import com.delosdelano.api.quiz.QuizRepository;
+import com.delosdelano.api.quiz.QuizResult;
 import com.delosdelano.api.user.User;
 import com.delosdelano.api.user.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -45,6 +47,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -75,7 +78,9 @@ class AuthHttpTest {
     @Autowired PasswordEncoder encoder;
     @Autowired JwtService jwt;
     @MockitoBean UserRepository users;
+    @MockitoBean QuizRepository quizResults;
     private User account;
+    private final Map<UUID, QuizResult> savedQuizAttempts = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
 
     @DynamicPropertySource
@@ -88,6 +93,7 @@ class AuthHttpTest {
     @BeforeEach
     void fixture() {
         DISPATCHES.clear();
+        savedQuizAttempts.clear();
         User user = new User();
         user.setId(USER_ID);
         user.setEmail(EMAIL);
@@ -97,6 +103,29 @@ class AuthHttpTest {
         when(users.findByEmail(EMAIL)).thenReturn(Optional.of(user));
         when(users.existsByEmail(EMAIL)).thenReturn(true);
         when(users.findById(USER_ID)).thenReturn(Optional.of(user));
+        when(users.existsById(USER_ID)).thenReturn(true);
+        when(quizResults.findByUserIdAndSubmissionId(any(), any())).thenAnswer(invocation -> {
+            UUID owner = invocation.getArgument(0);
+            UUID submission = invocation.getArgument(1);
+            QuizResult result = savedQuizAttempts.get(submission);
+            return result != null && result.getUserId().equals(owner) ? Optional.of(result) : Optional.empty();
+        });
+        when(quizResults.findFirstByUserIdAndQuestionnaireVersionOrderByCompletedAtDescIdDesc(any(), any()))
+                .thenAnswer(invocation -> {
+                    UUID owner = invocation.getArgument(0);
+                    String version = invocation.getArgument(1);
+                    return savedQuizAttempts.values().stream()
+                            .filter(result -> result.getUserId().equals(owner)
+                                    && result.getQuestionnaireVersion().equals(version))
+                            .max(java.util.Comparator.comparing(QuizResult::getCompletedAt)
+                                    .thenComparing(QuizResult::getId));
+                });
+        when(quizResults.saveAndFlush(any())).thenAnswer(invocation -> {
+            QuizResult result = invocation.getArgument(0);
+            result.setId(UUID.randomUUID());
+            savedQuizAttempts.put(result.getSubmissionId(), result);
+            return result;
+        });
     }
 
     @Test
@@ -556,6 +585,102 @@ class AuthHttpTest {
         assertProfileFieldsPreserved(other, otherBefore);
         verify(users).save(account);
         verify(users).save(other);
+    }
+
+    @Test
+    void quizRequiresAuthenticationAndMissingResultIsNoContent() throws Exception {
+        assertError(send("GET", "/api/quiz", null, null), 401, "Неверная почта или пароль");
+        assertError(send("POST", "/api/quiz", json.writeValueAsString(quizSubmission(UUID.randomUUID(), "а")), null),
+                401, "Неверная почта или пароль");
+
+        var noResult = send("GET", "/api/quiz", null, jwt.generateToken(USER_ID));
+        assertThat(noResult.statusCode()).isEqualTo(204);
+        assertThat(noResult.body()).isEmpty();
+    }
+
+    @Test
+    void quizCalculatesServerResultAndReturnsItAsLatest() throws Exception {
+        UUID submissionId = UUID.randomUUID();
+        Map<String, Object> body = new java.util.LinkedHashMap<>(quizSubmission(submissionId, "а"));
+        body.put("scores", Map.of("avoider", 999));
+        body.put("recommendedPlanId", "attacker-controlled");
+        String token = jwt.generateToken(USER_ID);
+
+        var created = send("POST", "/api/quiz", json.writeValueAsString(body), token);
+
+        assertThat(created.statusCode()).isEqualTo(201);
+        JsonNode result = json.readTree(created.body());
+        assertThat(result.path("submissionId").asText()).isEqualTo(submissionId.toString());
+        assertThat(result.path("questionnaireVersion").asText()).isEqualTo("v1");
+        assertThat(result.path("scoringVersion").asText()).isEqualTo("v1");
+        assertThat(result.path("scores").path("perfectionist").asInt()).isEqualTo(8);
+        assertThat(result.path("resultType").asText()).isEqualTo("perfectionist");
+        assertThat(result.path("recommendedPlanId").asText()).isEqualTo("fear");
+        assertThat(result.path("completedAt").asText()).isNotBlank();
+        assertThat(result.path("answers")).hasSize(8);
+
+        var latest = send("GET", "/api/quiz", null, token);
+        assertThat(latest.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(latest.body())).isEqualTo(result);
+    }
+
+    @Test
+    void quizLatestIsRestrictedToAuthenticatedAccount() throws Exception {
+        UUID accountB = UUID.randomUUID();
+        when(users.existsById(accountB)).thenReturn(true);
+        String accountAToken = jwt.generateToken(USER_ID);
+        String accountBToken = jwt.generateToken(accountB);
+
+        var created = send("POST", "/api/quiz",
+                json.writeValueAsString(quizSubmission(UUID.randomUUID(), "г")), accountAToken);
+        assertThat(created.statusCode()).isEqualTo(201);
+
+        var accountBLatest = send("GET", "/api/quiz", null, accountBToken);
+        assertThat(accountBLatest.statusCode()).isEqualTo(204);
+        assertThat(accountBLatest.body()).isEmpty();
+    }
+
+    @Test
+    void quizRetriesAreIdempotentAndConflictingReuseIs409() throws Exception {
+        UUID submissionId = UUID.randomUUID();
+        String token = jwt.generateToken(USER_ID);
+        String original = json.writeValueAsString(quizSubmission(submissionId, "б"));
+
+        assertThat(send("POST", "/api/quiz", original, token).statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/api/quiz", original, token).statusCode()).isEqualTo(200);
+        verify(quizResults, times(1)).saveAndFlush(any());
+
+        String conflict = json.writeValueAsString(quizSubmission(submissionId, "в"));
+        assertError(send("POST", "/api/quiz", conflict, token), 409,
+                "Идентификатор отправки уже использован с другими ответами");
+        verify(quizResults, times(1)).saveAndFlush(any());
+    }
+
+    @Test
+    void invalidQuizPayloadDoesNotWrite() throws Exception {
+        Map<String, Object> incomplete = Map.of(
+                "submissionId", UUID.randomUUID(),
+                "questionnaireVersion", "v1",
+                "answers", List.of(Map.of("questionId", "q1", "answerId", "а")));
+
+        assertError(send("POST", "/api/quiz", json.writeValueAsString(incomplete),
+                jwt.generateToken(USER_ID)), 400, "Некорректные данные запроса");
+        for (String malformed : List.of(
+                "{\"submissionId\":7,\"questionnaireVersion\":\"v1\",\"answers\":[]}",
+                "{\"submissionId\":\"" + UUID.randomUUID() + "\",\"questionnaireVersion\":\"v1\",\"answers\":{}}",
+                "{broken")) {
+            assertError(send("POST", "/api/quiz", malformed, jwt.generateToken(USER_ID)),
+                    400, "Некорректные данные запроса");
+        }
+        verify(quizResults, never()).saveAndFlush(any());
+    }
+
+    private Map<String, Object> quizSubmission(UUID submissionId, String answerId) {
+        List<Map<String, String>> answers = new ArrayList<>();
+        for (int index = 1; index <= 8; index++) {
+            answers.add(Map.of("questionId", "q" + index, "answerId", answerId));
+        }
+        return Map.of("submissionId", submissionId, "questionnaireVersion", "v1", "answers", answers);
     }
 
     private HttpResponse<String> changePassword(String current, String next, String token) throws Exception {
