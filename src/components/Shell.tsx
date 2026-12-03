@@ -4,6 +4,7 @@ import { Bell, Menu, X } from "lucide-react";
 import { getPrivateDataScope, store } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-api";
 import { endAuthSession, useAuthSessionGeneration, useAuthUser } from "@/lib/auth-session";
+import { useEnsureLatestQuizResult } from "@/lib/quiz-session";
 import { SoundToggle } from "@/components/SoundToggle";
 
 const NAV_ITEMS = [
@@ -26,7 +27,8 @@ export function Shell({
   const [notifOpen, setNotifOpen] = useState(false);
   const user = useAuthUser();
   const sessionGeneration = useAuthSessionGeneration();
-  const [quizType, setQuizType] = useState<string | null>(null);
+  const quizState = useEnsureLatestQuizResult();
+  const quizType = quizState.result?.resultType ?? null;
   const [notifs, setNotifs] = useState<{ id: string; text: string; at: number; read: boolean }[]>(
     [],
   );
@@ -34,7 +36,6 @@ export function Shell({
   const nav = useNavigate();
 
   useEffect(() => {
-    setQuizType(store.getQuiz()?.type ?? null);
     setNotifs(store.getNotifications());
   }, [menuOpen, notifOpen, sessionGeneration]);
 

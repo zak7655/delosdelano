@@ -114,6 +114,11 @@ export const store = {
     activeState.quiz = { ...quiz, answers: [...quiz.answers] };
     return true;
   },
+  clearQuiz: (scope?: PrivateDataScope): boolean => {
+    if (!matches(scope)) return false;
+    activeState.quiz = null;
+    return true;
+  },
 
   getAllPlanProgress: (scope?: PrivateDataScope): Record<string, PlanProgress> => {
     if (!matches(scope)) return {};

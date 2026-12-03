@@ -12,9 +12,9 @@ import {
 } from "@/components/Doodles";
 import { useRevealOnScroll } from "@/hooks/use-reveal-on-scroll";
 import { specialists } from "@/lib/plan-data";
-import { store, type ProcType } from "@/lib/storage";
-import { useAuthSessionGeneration } from "@/lib/auth-session";
+import type { ProcType } from "@/lib/storage";
 import { typeInfo } from "@/lib/quiz-data";
+import { useEnsureLatestQuizResult } from "@/lib/quiz-session";
 import heroine from "@/assets/heroine.png";
 import slide2 from "@/assets/slide-2.jpg";
 import slide3 from "@/assets/slide-3.jpg";
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Определите свой тип прокрастинации, получите план и слушайте истории тех, кто справился. Без регистрации.",
+          "Определите свой тип прокрастинации, получите план и сохраните результат в своём аккаунте.",
       },
       { property: "og:title", content: "DeloSdelano" },
       {
@@ -74,13 +74,8 @@ const QUIZ_ORDER: ProcType[] = ["perfectionist", "avoider", "rebel", "anxious"];
 
 function Index() {
   const [slide, setSlide] = useState(0);
-  const [quizType, setQuizType] = useState<ProcType | null>(null);
-  const sessionGeneration = useAuthSessionGeneration();
-
-  useEffect(() => {
-    setQuizType(store.getQuiz()?.type ?? null);
-  }, [sessionGeneration]);
-
+  const quizState = useEnsureLatestQuizResult();
+  const quizType = (quizState.result?.resultType as ProcType | undefined) ?? null;
   useEffect(() => {
     const id = setInterval(() => setSlide((s) => (s + 1) % slides.length), 6000);
     return () => clearInterval(id);
@@ -242,9 +237,9 @@ function Index() {
                 <ArrowUpRight size={16} strokeWidth={1.8} />
               </Link>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[9.5px] font-medium uppercase tracking-[0.16em] text-ink/65">
-                <span>Анонимно</span>
+                <span>8 вопросов</span>
                 <span aria-hidden>·</span>
-                <span>Без регистрации</span>
+                <span>Результат сохраняется</span>
                 <span aria-hidden>·</span>
                 <span>~2 минуты</span>
               </div>

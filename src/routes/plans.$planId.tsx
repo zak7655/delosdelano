@@ -7,6 +7,7 @@ import { DoodleStar } from "@/components/Doodles";
 import { Button } from "@/components/ui/button";
 import { getPlanTemplate, planChapters, accentClasses } from "@/lib/plans-catalog";
 import type { ChapterMedia } from "@/lib/plan-data";
+import { useEnsureLatestQuizResult } from "@/lib/quiz-session";
 import { store, type PlanProgress } from "@/lib/storage";
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
@@ -111,6 +112,7 @@ function verdictFor(pct: number) {
 }
 
 function Reader({ name, planId }: { name: string; planId: string }) {
+  const latestQuiz = useEnsureLatestQuizResult().result;
   const nav = useNavigate();
   const tpl = getPlanTemplate(planId)!;
   const chapters = planChapters(planId);
@@ -135,7 +137,7 @@ function Reader({ name, planId }: { name: string; planId: string }) {
         setAnswers(q.answers);
       }
     }
-  }, []);
+  }, [latestQuiz]);
 
   useEffect(() => {
     const p = store.getPlanProgress(planId);

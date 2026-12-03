@@ -5,14 +5,9 @@ import { DoodleStar } from "@/components/Doodles";
 import { AuthGate } from "@/components/AuthGate";
 import { typeInfo } from "@/lib/quiz-data";
 import { planTemplates, getPlanTemplate, planChapters, accentClasses } from "@/lib/plans-catalog";
-import {
-  store,
-  computeStreak,
-  type Checkin,
-  type PlanProgress,
-  type QuizResult,
-  type Session,
-} from "@/lib/storage";
+import { store, computeStreak, type Checkin, type PlanProgress, type Session } from "@/lib/storage";
+import { useEnsureLatestQuizResult } from "@/lib/quiz-session";
+import type { SavedQuizResult } from "@/lib/quiz-api";
 
 export const Route = createFileRoute("/deals")({
   head: () => ({
@@ -73,7 +68,7 @@ function greetingFor(d = new Date()) {
 
 // ---------- dashboard ----------
 function Dashboard({ name }: { name: string }) {
-  const [quiz, setQuiz] = useState<QuizResult | null>(null);
+  const quiz = useEnsureLatestQuizResult().result;
   const [sessions, setSessions] = useState<Session[]>([]);
   const [checkins, setCheckins] = useState<Checkin[]>([]);
   const [plans, setPlans] = useState<Record<string, PlanProgress>>({});
@@ -81,7 +76,6 @@ function Dashboard({ name }: { name: string }) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    setQuiz(store.getQuiz());
     setSessions(store.getSessions());
     setCheckins(store.getCheckins());
     setPlans(store.getAllPlanProgress());
@@ -329,30 +323,30 @@ function ActivePlanCard({ entry }: { entry: [string, PlanProgress] | null }) {
   );
 }
 
-function TypeCard({ quiz }: { quiz: QuizResult | null }) {
+function TypeCard({ quiz }: { quiz: SavedQuizResult | null }) {
   return (
     <div className="rounded-2xl border border-ink/10 bg-cream p-6">
       <div className="text-[10px] uppercase tracking-[0.2em] text-ink-soft">Ваш тип</div>
       {quiz ? (
         <>
           <div className="mt-3 text-[22px] leading-tight font-light text-purple">
-            {typeInfo[quiz.type].name}
+            {typeInfo[quiz.resultType].name}
           </div>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-            {typeInfo[quiz.type].trigger}
+            {typeInfo[quiz.resultType].trigger}
           </p>
           <div className="mt-5 flex items-baseline gap-4">
             <div>
               <div className="text-[9px] uppercase tracking-[0.14em] text-ink-soft">Влияние</div>
               <div className="mt-1 text-[28px] leading-none font-light">
-                {quiz.impact}
-                <span className="text-[16px] text-ink-soft">/7</span>
+                {Math.max(...Object.values(quiz.scores))}
+                <span className="text-[16px] text-ink-soft">/8</span>
               </div>
             </div>
             <div className="flex-1">
               <div className="text-[9px] uppercase tracking-[0.14em] text-ink-soft">Пройден</div>
               <div className="mt-1.5 text-[13px]">
-                {new Date(quiz.takenAt).toLocaleDateString("ru-RU")}
+                {new Date(quiz.completedAt).toLocaleDateString("ru-RU")}
               </div>
             </div>
           </div>
