@@ -103,10 +103,10 @@ function Index() {
   return (
     <Shell showFooter>
       {/* HERO */}
-      <section className="mx-auto max-w-[1360px] px-5 pb-10 pt-8 md:px-8 md:pb-12 md:pt-12 lg:flex lg:min-h-[calc(100svh-58px)] lg:flex-col">
+      <section className="mx-auto max-w-[1360px] px-5 pb-10 pt-8 md:px-8 md:pb-12 md:pt-12 lg:flex lg:min-h-[calc(100svh-58px)] lg:flex-col lg:pt-6 lg:pb-6">
         <div className="relative lg:grid lg:flex-1 lg:grid-rows-[1fr_auto_1fr]">
-          <div className="lg:self-start">
-            <DoodleFlourish className="-ml-1 mb-4 h-24 w-28 text-ink/45 md:-ml-3 md:h-28 md:w-32" />
+          <div className="lg:self-center">
+            <DoodleFlourish className="-ml-1 mb-4 h-24 w-28 text-ink/45 md:-ml-3 md:h-28 md:w-32 lg:mb-3 lg:h-20 lg:w-24" />
             <div key={`tag-${slide}`} className="eyebrow hero-copy-enter">
               {s.tag}
             </div>
@@ -142,7 +142,7 @@ function Index() {
               <DoodleUnderline className="mt-5 h-9 w-36 text-ink/45" />
             </div>
 
-            <div className="relative mx-auto w-full max-w-[520px] lg:ml-auto">
+            <div className="relative mx-auto w-full max-w-[520px] lg:ml-auto lg:max-w-[min(520px,calc(100svh_-_340px))]">
               <div className="relative aspect-[4/5] overflow-hidden rounded-[10px] bg-cream sm:aspect-[5/6] lg:aspect-[1/1]">
                 {slides.map((sl, i) => (
                   <img
@@ -203,7 +203,7 @@ function Index() {
       {/* FACTS */}
       <section
         id="facts"
-        className="relative mx-auto max-w-[1360px] px-5 pb-16 pt-12 md:px-8 md:pb-20 md:pt-14"
+        className="relative mx-auto max-w-[1360px] scroll-mt-6 px-5 pb-16 pt-12 md:scroll-mt-5 md:px-8 md:pb-20 md:pt-14"
       >
         <DoodleLoop className="absolute right-6 top-8 hidden h-12 w-24 text-ink/35 lg:block" />
         <div className="eyebrow">— что мы знаем —</div>
