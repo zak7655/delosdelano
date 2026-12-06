@@ -6,7 +6,13 @@ import type { AuthResponse, AuthUser } from "./auth-api.ts";
 const LEGACY_AUTH_STORAGE_KEY = "ap.user";
 
 let authenticatedUser: AuthUser | null = null;
+let sessionGeneration = 0;
 const listeners = new Set<() => void>();
+
+export interface AuthSessionSnapshot {
+  generation: number;
+  userId: string;
+}
 
 function emitChange(): void {
   listeners.forEach((listener) => listener());
@@ -28,6 +34,7 @@ export function removeLegacyAuthStorage(storage?: Pick<Storage, "removeItem"> | 
 
 export function startAuthSession(response: AuthResponse): void {
   setAccessToken(response.token);
+  sessionGeneration += 1;
   authenticatedUser = { ...response.user };
   removeLegacyAuthStorage();
   emitChange();
@@ -39,8 +46,30 @@ export function updateAuthUser(changes: Partial<Omit<AuthUser, "id">>): void {
   emitChange();
 }
 
+export function getAuthSessionSnapshot(): AuthSessionSnapshot | null {
+  if (!authenticatedUser) return null;
+  return { generation: sessionGeneration, userId: authenticatedUser.id };
+}
+
+export function isCurrentAuthSession(snapshot: AuthSessionSnapshot): boolean {
+  return authenticatedUser?.id === snapshot.userId && sessionGeneration === snapshot.generation;
+}
+
+export function replaceAuthUserForSession(snapshot: AuthSessionSnapshot, user: AuthUser): boolean {
+  if (!isCurrentAuthSession(snapshot) || user.id !== snapshot.userId) return false;
+  authenticatedUser = { ...user };
+  emitChange();
+  return true;
+}
+
+export function endAuthSessionForSession(snapshot: AuthSessionSnapshot): boolean {
+  if (!isCurrentAuthSession(snapshot)) return false;
+  endAuthSession();
+  return true;
+}
 export function endAuthSession(): void {
   clearAccessToken();
+  sessionGeneration += 1;
   authenticatedUser = null;
   removeLegacyAuthStorage();
   emitChange();
