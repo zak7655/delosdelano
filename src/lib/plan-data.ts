@@ -1,3 +1,13 @@
+// Curated local Notionists portraits (CC0) keep each specialist's look stable.
+import annaAvatar from "@/assets/avatars/anna-kovalyova.svg";
+import denisAvatar from "@/assets/avatars/denis-khabirov.svg";
+import igorAvatar from "@/assets/avatars/igor-seleznyov.svg";
+import mariaAvatar from "@/assets/avatars/maria-ten.svg";
+import olgaAvatar from "@/assets/avatars/olga-kim.svg";
+import pavelAvatar from "@/assets/avatars/pavel-yartsev.svg";
+import sofiaAvatar from "@/assets/avatars/sofia-luts.svg";
+import type { ProcType } from "@/lib/storage";
+
 export interface Chapter {
   title: string;
   subtitle: string;
@@ -183,8 +193,6 @@ export const chapters: Chapter[] = [
   },
 ];
 
-import type { ProcType } from "@/lib/storage";
-
 export interface Specialist {
   name: string;
   category: string;
@@ -201,7 +209,7 @@ export const specialists: Specialist[] = [
     category: "КПТ",
     role: "Психолог",
     approach: "Работает с перфекционизмом и тревогой. 8 лет практики, супервизия ассоциации КПТ.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Anna&backgroundColor=E5D8C2",
+    photo: annaAvatar,
     link: "#",
     types: ["perfectionist", "anxious"],
   },
@@ -210,7 +218,7 @@ export const specialists: Specialist[] = [
     category: "Схема-терапия",
     role: "Психотерапевт",
     approach: "Тревожные состояния, ПТСР, работа со схемами избегания. Онлайн и очно в СПб.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Igor&backgroundColor=B7C9BD",
+    photo: igorAvatar,
     link: "#",
     types: ["avoider", "anxious"],
   },
@@ -219,7 +227,7 @@ export const specialists: Specialist[] = [
     category: "Гештальт",
     role: "Психолог",
     approach: "Работа с сопротивлением, эмоциями и телесностью. Индивидуальные и парные сессии.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Maria&backgroundColor=9C90B0",
+    photo: mariaAvatar,
     link: "#",
     types: ["rebel", "avoider"],
   },
@@ -228,7 +236,7 @@ export const specialists: Specialist[] = [
     category: "ACT",
     role: "Коуч",
     approach: "Терапия принятия и ответственности. Помогает выстроить систему шагов при выгорании.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Denis&backgroundColor=383351",
+    photo: denisAvatar,
     link: "#",
     types: ["avoider", "rebel"],
   },
@@ -237,7 +245,7 @@ export const specialists: Specialist[] = [
     category: "EMDR",
     role: "Психотерапевт",
     approach: "Работа с травмой и хронической тревогой. Мягкий, но структурированный подход.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Olga&backgroundColor=CADBD3",
+    photo: olgaAvatar,
     link: "#",
     types: ["anxious", "perfectionist"],
   },
@@ -246,7 +254,7 @@ export const specialists: Specialist[] = [
     category: "Психоанализ",
     role: "Психолог",
     approach: "Долгосрочная работа с внутренним конфликтом, откладыванием как защитой.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Pavel&backgroundColor=63547D",
+    photo: pavelAvatar,
     link: "#",
     types: ["perfectionist", "avoider"],
   },
@@ -255,7 +263,7 @@ export const specialists: Specialist[] = [
     category: "Коучинг",
     role: "Коуч",
     approach: "Помогает выстроить рабочие ритуалы и вернуть контакт с собственными целями.",
-    photo: "https://api.dicebear.com/9.x/notionists/svg?seed=Sofia&backgroundColor=CBBFD8",
+    photo: sofiaAvatar,
     link: "#",
     types: ["rebel", "anxious"],
   },

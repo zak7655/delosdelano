@@ -14,6 +14,8 @@ import { useRevealOnScroll } from "@/hooks/use-reveal-on-scroll";
 import { specialists } from "@/lib/plan-data";
 import { store, type ProcType } from "@/lib/storage";
 import { typeInfo } from "@/lib/quiz-data";
+import dimaAvatar from "@/assets/avatars/dima.svg";
+import nastyaAvatar from "@/assets/avatars/nastya.svg";
 import heroine from "@/assets/heroine.png";
 import slide2 from "@/assets/slide-2.jpg";
 import slide3 from "@/assets/slide-3.jpg";
@@ -353,7 +355,7 @@ function StoryCard({
   return (
     <article className="flex gap-5 rounded-[10px] bg-cream p-5">
       <img
-        src={photo.replace(/backgroundColor=[^&]+/, "backgroundColor=CADBD3")}
+        src={photo}
         alt={name}
         loading="lazy"
         className="h-[122px] w-[100px] shrink-0 rounded-[7px] bg-mint object-cover"
@@ -388,14 +390,14 @@ function StoriesSection() {
 
         <div className="mt-9 grid grid-cols-1 gap-4 md:grid-cols-2">
           <StoryCard
-            photo="https://api.dicebear.com/9.x/notionists/svg?seed=Nastya&backgroundColor=E5D8C2"
+            photo={nastyaAvatar}
             name="Настя, 29, редактор"
             type="Перфекционист"
             quote="Три года не могла закончить книгу, потому что каждый абзац казался недостаточно хорошим. Помогло правило «плохой первый черновик»."
             result="Книга вышла. Она несовершенна. Я жива."
           />
           <StoryCard
-            photo="https://api.dicebear.com/9.x/notionists/svg?seed=Dima&backgroundColor=CADBD3"
+            photo={dimaAvatar}
             name="Дима, 34, разработчик"
             type="Избегающий"
             quote="Каждое утро я открывал ноутбук и залипал в новости. Помогло странное: класть на стол один лист с одной задачей на день."
