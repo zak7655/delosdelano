@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: delosdelano-api-staging
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: SERVER_ADDRESS
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=50 -XX:InitialRAMPercentage=10 -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=64m -XX:+UseSerialGC -Xss512k
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRATION_DAYS
+        value: 7
+      - key: APP_CORS_ALLOWED_ORIGINS
+        fromService:
+          type: web
+          name: delosdelano-web-staging
+          envVarKey: RENDER_EXTERNAL_URL
+
+  - type: web
+    name: delosdelano-web-staging
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      - key: VITE_API_BASE_URL
+        fromService:
+          type: web
+          name: delosdelano-api-staging
+          envVarKey: RENDER_EXTERNAL_URL

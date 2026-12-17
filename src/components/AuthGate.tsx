@@ -1,7 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { authErrorMessage, login, register } from "@/lib/auth-api";
-import { endAuthSession, startAuthSession, useAuthUser } from "@/lib/auth-session";
+import {
+  getAuthSessionGeneration,
+  startAuthSession,
+  useAuthSessionGeneration,
+  useAuthUser,
+} from "@/lib/auth-session";
 
 export function AuthGate({
   children,
@@ -13,6 +18,8 @@ export function AuthGate({
   notice?: string | null;
 }) {
   const user = useAuthUser();
+  const generation = useAuthSessionGeneration();
+  const requestIdRef = useRef(0);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +28,24 @@ export function AuthGate({
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  if (user) return <>{children(user.name)}</>;
+  useEffect(() => {
+    requestIdRef.current += 1;
+    setName("");
+    setEmail("");
+    setPassword("");
+    setTouched(false);
+    setFormError(null);
+    setPending(false);
+  }, [generation]);
+
+  useEffect(
+    () => () => {
+      requestIdRef.current += 1;
+    },
+    [],
+  );
+
+  if (user) return <Fragment key={generation}>{children(user.name)}</Fragment>;
 
   const isSignup = mode === "signup";
   const trimmedName = name.trim();
@@ -59,18 +83,24 @@ export function AuthGate({
       (isSignup ? password.length < 8 : password.length === 0);
     if (invalid) return;
 
+    const requestGeneration = getAuthSessionGeneration();
+    const requestId = ++requestIdRef.current;
     setPending(true);
     try {
       const response = isSignup
         ? await register({ name: trimmedName, email: trimmedEmail, password })
         : await login({ email: trimmedEmail, password });
+      if (requestId !== requestIdRef.current || getAuthSessionGeneration() !== requestGeneration) {
+        return;
+      }
       startAuthSession(response);
       setPassword("");
     } catch (error) {
-      endAuthSession();
-      setFormError(authErrorMessage(error, isSignup ? "register" : "login"));
+      if (requestId === requestIdRef.current && getAuthSessionGeneration() === requestGeneration) {
+        setFormError(authErrorMessage(error, isSignup ? "register" : "login"));
+      }
     } finally {
-      setPending(false);
+      if (requestId === requestIdRef.current) setPending(false);
     }
   }
 

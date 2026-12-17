@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { chapters, specialists, type Specialist } from "@/lib/plan-data";
 import { store, type PlanProgress } from "@/lib/storage";
 import { useRevealOnScroll } from "@/hooks/use-reveal-on-scroll";
+import { useEnsureLatestQuizResult } from "@/lib/quiz-session";
 
 export const Route = createFileRoute("/done")({
   head: () => ({
@@ -34,12 +35,11 @@ function DonePage() {
 
 function Inner({ name }: { name: string }) {
   const [last, setLast] = useState<PlanProgress | null>(null);
-  const [quizType, setQuizType] = useState<string | undefined>(undefined);
+  const quizType = useEnsureLatestQuizResult().result?.resultType;
 
   useEffect(() => {
     const arch = store.getArchive();
     setLast(arch[arch.length - 1] ?? null);
-    setQuizType(store.getQuiz()?.type);
   }, []);
 
   const started = last?.startedAt;

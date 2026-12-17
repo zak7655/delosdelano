@@ -1,0 +1,15 @@
+.git/
+.github/
+.cursor/
+.postman/
+postman/
+docs/
+backend/
+node_modules/
+.output/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+npm-debug.log*
