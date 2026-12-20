@@ -3,6 +3,12 @@ package com.delosdelano.api.auth;
 import com.delosdelano.api.common.ErrorResponse;
 import com.delosdelano.api.quiz.QuizRepository;
 import com.delosdelano.api.quiz.QuizResult;
+import com.delosdelano.api.plan.PlanService;
+import com.delosdelano.api.plan.PlanEnrollmentWriter;
+import com.delosdelano.api.plan.PlanStartResult;
+import com.delosdelano.api.plan.dto.PlanDetailResponse;
+import com.delosdelano.api.plan.dto.PlanEnrollmentResponse;
+import com.delosdelano.api.plan.dto.PlanSummaryResponse;
 import com.delosdelano.api.user.User;
 import com.delosdelano.api.user.UserRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -79,6 +85,8 @@ class AuthHttpTest {
     @Autowired JwtService jwt;
     @MockitoBean UserRepository users;
     @MockitoBean QuizRepository quizResults;
+    @MockitoBean PlanService plans;
+    @MockitoBean PlanEnrollmentWriter planEnrollmentWriter;
     private User account;
     private final Map<UUID, QuizResult> savedQuizAttempts = new ConcurrentHashMap<>();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -673,6 +681,67 @@ class AuthHttpTest {
                     400, "Некорректные данные запроса");
         }
         verify(quizResults, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void publishedPlanReadsArePublicButEnrollmentEndpointsRequireAuthentication() throws Exception {
+        PlanSummaryResponse summary = new PlanSummaryResponse(
+                "fear", 1, "Про страх", "Работа с тревогой", "Тема · Тревога", "mustard", 25, 3);
+        PlanDetailResponse detail = new PlanDetailResponse(
+                "fear", 1, "Про страх", "Работа с тревогой", "Тема · Тревога", "mustard", 25,
+                "Три главы", List.of());
+        when(plans.listPublished()).thenReturn(List.of(summary));
+        when(plans.publishedDetail("fear")).thenReturn(detail);
+
+        var list = send("GET", "/api/plans", null, null);
+        assertThat(list.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(list.body()).get(0).path("planId").asText()).isEqualTo("fear");
+
+        var one = send("GET", "/api/plans/fear", null, null);
+        assertThat(one.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(one.body()).path("version").asInt()).isEqualTo(1);
+
+        assertError(send("GET", "/api/me/plans/active", null, null),
+                401, "Неверная почта или пароль");
+        assertError(send("POST", "/api/me/plans", "{\"planId\":\"fear\"}", null),
+                401, "Неверная почта или пароль");
+    }
+
+    @Test
+    void startPlanRejectsInvalidJsonBeforeCallingTheService() throws Exception {
+        String token = jwt.generateToken(USER_ID);
+
+        assertError(send("POST", "/api/me/plans", "{}", token),
+                400, "Некорректные данные запроса");
+        assertError(send("POST", "/api/me/plans", "{\"planId\":123}", token),
+                400, "Некорректные данные запроса");
+        assertError(send("POST", "/api/me/plans", "{broken", token),
+                400, "Некорректные данные запроса");
+        verifyNoInteractions(plans);
+    }
+
+    @Test
+    void startPlanUsesCreatedThenIdempotentOkAndActiveCanBeEmpty() throws Exception {
+        String token = jwt.generateToken(USER_ID);
+        UUID enrollmentId = UUID.randomUUID();
+        PlanEnrollmentResponse response = new PlanEnrollmentResponse(
+                enrollmentId, "fear", 1, "active", Instant.now());
+        when(plans.start(USER_ID, "fear"))
+                .thenReturn(new PlanStartResult(response, true), new PlanStartResult(response, false));
+        when(plans.active(USER_ID)).thenReturn(Optional.empty());
+
+        String body = "{\"planId\":\"fear\"}";
+        var created = send("POST", "/api/me/plans", body, token);
+        assertThat(created.statusCode()).isEqualTo(201);
+        assertThat(json.readTree(created.body()).path("id").asText()).isEqualTo(enrollmentId.toString());
+
+        var retried = send("POST", "/api/me/plans", body, token);
+        assertThat(retried.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(retried.body()).path("id").asText()).isEqualTo(enrollmentId.toString());
+
+        var active = send("GET", "/api/me/plans/active", null, token);
+        assertThat(active.statusCode()).isEqualTo(204);
+        assertThat(active.body()).isEmpty();
     }
 
     private Map<String, Object> quizSubmission(UUID submissionId, String answerId) {
