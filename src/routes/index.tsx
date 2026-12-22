@@ -16,6 +16,8 @@ import type { ProcType } from "@/lib/storage";
 import { typeInfo } from "@/lib/quiz-data";
 import { useEnsureLatestQuizResult } from "@/lib/quiz-session";
 import heroine from "@/assets/heroine.png";
+import dimaAvatar from "@/assets/avatars/dima.svg";
+import nastyaAvatar from "@/assets/avatars/nastya.svg";
 import slide2 from "@/assets/slide-2.jpg";
 import slide3 from "@/assets/slide-3.jpg";
 import slide4 from "@/assets/slide-4.jpg";
@@ -74,11 +76,17 @@ const QUIZ_ORDER: ProcType[] = ["perfectionist", "avoider", "rebel", "anxious"];
 
 function Index() {
   const [slide, setSlide] = useState(0);
+  const slideTimer = useRef<ReturnType<typeof setInterval> | null>(null);
   const quizState = useEnsureLatestQuizResult();
   const quizType = (quizState.result?.resultType as ProcType | undefined) ?? null;
-  useEffect(() => {
-    const id = setInterval(() => setSlide((s) => (s + 1) % slides.length), 6000);
-    return () => clearInterval(id);
+
+  const startSlideTimer = useCallback(() => {
+    if (slideTimer.current) clearInterval(slideTimer.current);
+
+    slideTimer.current = setInterval(
+      () => setSlide((s) => (s + 1) % slides.length),
+      6000,
+    );
   }, []);
 
   useEffect(() => {
